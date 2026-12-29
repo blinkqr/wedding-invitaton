@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#f8ead6">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Imperial+Script&family=Marcellus&family=Rozha+One&family=Tiro+Devanagari+Hindi&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css"
 <style>
 :root{--ivory:#fbf1e2;--rani:#8f1450;--wine:#4b1230;--gold:#a8742a;--mari:#e98a15;--night:#2c1a2c;--cream:#fff0d9;--w:min(100vw,calc(100lvh*.6));--t:min(var(--w),calc(100lvh*.47))}
 *{box-sizing:border-box;margin:0;min-width:0}
@@ -74,7 +74,10 @@ form .btn{margin:6px 0 0}
 </head>
 <body>
 <div class="load" id="load"><b id="mono"></b><u><s id="bar"></s></u></div>
-<div class="stage" id="stage"><video id="film" muted playsinline preload="auto" aria-hidden="true"></video><canvas id="petals" aria-hidden="true"></canvas></div>
+<div class="stage" id="stage">
+  <video id="film" muted playsinline webkit-playsinline preload="auto" poster="https://res.cloudinary.com/fsvloqli/video/upload/so_0.1,f_jpg,q_80/v1798231831/haveli.jpg" aria-hidden="true"></video>
+  <canvas id="petals" aria-hidden="true"></canvas>
+</div>
 <div id="track"></div>
 <main class="sheet" id="sheet"></main>
 
@@ -83,7 +86,7 @@ form .btn{margin:6px 0 0}
 <script>
 /* ============ EDIT ONLY THIS BLOCK. Empty "" or [] = that part disappears. ============ */
 const DATA = {
-  video: "https://res.cloudinary.com/fsvloqli/video/upload/fl_original/v1798231831/haveli.mp4", // online already, keep this address
+  video: "https://res.cloudinary.com/fsvloqli/video/upload/fl_original/v1798231831/haveli.mp4",
   first:  { name: "Komal", family: "Daughter of Smt. Suman Devi & Shri Virendra Kumar Soni" },
   second: { name: "Sachin", family: "Son of Smt. Anita Devi & Late Shri Ashok Kumar Jangam" },
   shloka: "॥ श्री गणेशाय नमः ॥",
@@ -92,7 +95,6 @@ const DATA = {
   date: "2027-01-23", time: "19:15", utcOffset: "+05:30",
   weddingTitle: "Shubh Vivah", weddingNote: "Baraat Swagat & Dinner 7:15 pm, Pheras as per auspicious muhurat",
   venue: { name: "Shagun Villa Marriage Garden", address: "Gandhi Path, Vaishali Nagar, Jaipur - 302021", maps: "https://www.google.com/maps/search/?api=1&query=Shagun+Villa+Marriage+Garden+Vaishali+Nagar+Jaipur" },
-  // scene: "day" (haldi courtyard), "night" (sangeet terrace), "after" (mandap, after the wedding). Leave out to choose automatically.
   functions: [
     { name: "Ganesh Sthapana", date: "2027-01-22", time: "08:15", place: "Residence", dress: "", scene: "day" },
     { name: "Haldi",           date: "2027-01-22", time: "09:15", place: "Residence", dress: "", scene: "day" },
@@ -174,10 +176,18 @@ const size = () => $("track").style.height = (y + 100) * vh() + "px"; size();
 ScrollTrigger.create({ animation: tl, trigger: "#track", start: "top top", end: () => "+=" + y * vh(), scrub: calm ? true : .5 });
 let wide = innerWidth; addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; size(); ScrollTrigger.refresh(); } });
 
-/* 2. film: loaded cleanly so scroll seeks smoothly */
+/* 2. film: Safari-safe unlock + smooth seeking */
 const v = $("film"), load = $("load"), bar = $("bar");
+v.muted = true;
+v.defaultMuted = true;
+v.playsInline = true;
+v.setAttribute("muted", "");
+v.setAttribute("playsinline", "");
+v.setAttribute("webkit-playsinline", "");
 v.src = DATA.video;
-let ready = false;
+v.load();
+
+let ready = false, unlocked = false;
 const finishLoad = () => {
   if (ready) return; ready = true;
   bar.style.transform = "scaleX(1)";
@@ -186,9 +196,25 @@ const finishLoad = () => {
 v.addEventListener("loadeddata", finishLoad);
 v.addEventListener("canplay", finishLoad);
 setTimeout(finishLoad, 2500);
+
+/* Safari requires a play/pause on first touch/scroll to allow frame seeking */
+const unlockSafariVideo = () => {
+  if (unlocked) return;
+  unlocked = true;
+  const p = v.play();
+  if (p && typeof p.then === "function") {
+    p.then(() => { v.pause(); }).catch(() => { unlocked = false; });
+  } else {
+    v.pause();
+  }
+};
+["touchstart", "pointerdown", "scroll"].forEach(ev =>
+  addEventListener(ev, unlockSafariVideo, { once: true, passive: true })
+);
+
 gsap.ticker.add(() => {
-  if (v.duration && Math.abs(v.currentTime - film.t) > 0.03) {
-    v.currentTime = Math.min(v.duration - 0.05, Math.max(0, film.t));
+  if (v.duration && v.readyState >= 1 && Math.abs(v.currentTime - film.t) > 0.04) {
+    try { v.currentTime = Math.min(v.duration - 0.05, Math.max(0, film.t)); } catch (e) {}
   }
 });
 
@@ -262,23 +288,4 @@ if (cal) {
       `LOCATION:${DATA.venue.name}, ${DATA.venue.address}`,
       "END:VEVENT", "END:VCALENDAR"
     ].join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
-    a.download = "wedding.ics"; a.click();
-  });
-}
-
-/* RSVP form */
-const rf = $("rsvp-form");
-if (rf) {
-  rf.addEventListener("submit", e => {
-    e.preventDefault();
-    const f = new FormData(rf);
-    const msg = `RSVP for ${both}: ${f.get("name")} — ${f.get("ans")} (${f.get("guests")} guests)`;
-    open(`https://wa.me/${DATA.rsvp.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`, "_blank");
-  });
-}
-}
-</script>
-</body>
-</html>
+    const a = document.cre
